@@ -16,27 +16,21 @@ const Login = () => {
     setError('');
 
     try {
-      const res = await axios.post(
-        'http://localhost:5000/admin/login',
-        { email, mot_de_passe }
-      );
+      const res = await axios.post('http://localhost:5000/admin/login', { email, mot_de_passe });
+      const { token, role, association } = res.data;
 
-      const { token, role } = res.data;
-
-      // 🔐 stocker user connecté
-      login({
-        token,
-        email,
-        role
-      });
-
-      // 🔁 redirection حسب role
-      if (role === 'admin') {
-        navigate('/admin/dashboard');
-      } else if (role === 'avocat') {
-        navigate('/avocat/dashboard');
+      if (role === 'association') {
+        login({
+          token,
+          role,
+          id: association.id,
+          nom: association.nom,
+          email: association.email
+        });
+        navigate('/association/dashboard');
       } else {
-        setError('Rôle inconnu');
+        login({ token, role, email });
+        navigate(role === 'admin' ? '/admin/dashboard' : '/avocat/dashboard');
       }
 
     } catch (err) {
@@ -47,7 +41,6 @@ const Login = () => {
   return (
     <div style={{ maxWidth: 400, margin: '50px auto' }}>
       <h2>Login</h2>
-
       <form onSubmit={handleSubmit}>
         <input
           type="email"
@@ -56,7 +49,6 @@ const Login = () => {
           onChange={e => setEmail(e.target.value)}
           required
         />
-
         <input
           type="password"
           placeholder="Mot de passe"
@@ -64,10 +56,8 @@ const Login = () => {
           onChange={e => setMotDePasse(e.target.value)}
           required
         />
-
         <button type="submit">Se connecter</button>
       </form>
-
       {error && <p style={{ color: 'red' }}>{error}</p>}
     </div>
   );

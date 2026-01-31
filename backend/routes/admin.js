@@ -9,7 +9,7 @@ dotenv.config();
 
 const router = express.Router();
 
-// 🔹 Route LOGIN (admin + avocat)
+// 🔹 Route LOGIN unique
 router.post('/login', async (req, res) => {
   const { email, mot_de_passe } = req.body;
 
@@ -18,68 +18,91 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    // Cherche l'utilisateur par email (peu importe le rôle)
-    const [rows] = await db.execute(
+    // 🔹 Cherche l'utilisateur dans la table admin/avocat
+    const [users] = await db.execute(
       "SELECT * FROM utilisateurs WHERE email = ?",
       [email]
     );
 
-    if (rows.length === 0) {
-      return res.status(401).json({ message: 'Utilisateur non trouvé' });
+    if (users.length > 0) {
+      const user = users[0];
+      const match = await bcrypt.compare(mot_de_passe, user.mot_de_passe);
+      if (!match) return res.status(401).json({ message: 'Mot de passe incorrect' });
+
+      const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '1h' });
+
+      return res.json({
+        message: 'Connexion réussie',
+        token,
+        role: user.role,
+        email: user.email
+      });
     }
 
-    const user = rows[0];
-
-    // Vérifie le mot de passe
-    const match = await bcrypt.compare(mot_de_passe, user.mot_de_passe);
-    if (!match) {
-      return res.status(401).json({ message: 'Mot de passe incorrect' });
-    }
-
-    // Génère le JWT avec id et role
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES || '1h' }
+    // 🔹 Cherche dans la table associations
+    const [assoc] = await db.execute(
+      "SELECT * FROM associations WHERE email = ?",
+      [email]
     );
 
-    // Renvoie token + email + role
-    res.json({
-      message: 'Connexion réussie',
-      token,
-      email: user.email,
-      role: user.role
-    });
+    if (assoc.length > 0) {
+      const association = assoc[0];
+
+      // 🔹 Vérifier si l'association est bloquée
+      if (association.blocked === 1) {
+        return res.status(403).json({ message: "Vous êtes bloqué. Contactez l'admin." });
+      }
+
+      const match = await bcrypt.compare(mot_de_passe, association.password);
+      if (!match) return res.status(401).json({ message: 'Mot de passe incorrect' });
+
+      const token = jwt.sign({ id: association.id, role: 'association' }, process.env.JWT_SECRET, { expiresIn: '1h' });
+
+      return res.json({
+        message: 'Connexion réussie',
+        token,
+        role: 'association',
+        association: { id: association.id, nom: association.nom, email: association.email }
+      });
+    }
+
+    return res.status(401).json({ message: 'Utilisateur non trouvé' });
+
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Erreur serveur' });
   }
 });
 
-// 🔹 Dashboard sécurisé Admin
-router.get('/dashboard/admin', verifyToken, (req, res) => {
-  if (req.user.role !== 'admin') {
-    return res.status(403).json({ message: 'Accès refusé' });
-  }
+// 🔹 Route GET : toutes les associations (Admin seulement)
+router.get('/associations', verifyToken, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ message: "Accès refusé" });
 
-  res.json({
-    message: `Bienvenue admin !`,
-    userId: req.user.id,
-    role: req.user.role
-  });
+  try {
+    const [associations] = await db.execute(
+      "SELECT id, nom, email, telephone, adresse, responsable, created_at, blocked FROM associations ORDER BY created_at DESC"
+    );
+    res.json(associations);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Erreur serveur' });
+  }
 });
 
-// 🔹 Dashboard sécurisé Avocat
-router.get('/dashboard/avocat', verifyToken, (req, res) => {
-  if (req.user.role !== 'avocat') {
-    return res.status(403).json({ message: 'Accès refusé' });
-  }
+// 🔹 Bloquer / Débloquer une association (Admin seulement)
+router.put('/block/:id', verifyToken, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ message: "Accès refusé" });
 
-  res.json({
-    message: `Bienvenue avocat !`,
-    userId: req.user.id,
-    role: req.user.role
-  });
+  const { id } = req.params;
+  const { blocked } = req.body;
+
+  try {
+    await db.execute("UPDATE associations SET blocked = ? WHERE id = ?", [blocked ? 1 : 0, id]);
+    res.json({ message: `Association ${blocked ? 'bloquée' : 'débloquée'} avec succès` });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Erreur serveur" });
+  }
 });
 
 export default router;

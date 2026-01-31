@@ -3,7 +3,7 @@ import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 
 const Navbar = () => {
-  const { admin, logout } = useContext(AuthContext);
+  const { user, logout } = useContext(AuthContext);
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -15,29 +15,26 @@ const Navbar = () => {
     <nav style={{ padding: '10px', backgroundColor: '#ffcc00' }}>
       <Link to="/" style={{ marginRight: '15px' }}>Home</Link>
 
-      {!admin && (
-        <Link to="/login">Login</Link>
-      )}
+      {!user && <Link to="/login">Login</Link>}
 
-      {admin && admin.role === 'admin' && (
+      {user && user.role === 'admin' && (
         <>
-          <Link to="/admin/dashboard" style={{ marginLeft: '15px' }}>
-            Dashboard Admin
-          </Link>
-          <button onClick={handleLogout} style={{ marginLeft: '15px' }}>
-            Logout
-          </button>
+          <Link to="/admin/dashboard" style={{ marginLeft: '15px' }}>Dashboard Admin</Link>
+          <button onClick={handleLogout} style={{ marginLeft: '15px' }}>Logout</button>
         </>
       )}
 
-      {admin && admin.role === 'avocat' && (
+      {user && user.role === 'avocat' && (
         <>
-          <Link to="/avocat/dashboard" style={{ marginLeft: '15px' }}>
-            Dashboard Avocat
-          </Link>
-          <button onClick={handleLogout} style={{ marginLeft: '15px' }}>
-            Logout
-          </button>
+          <Link to="/avocat/dashboard" style={{ marginLeft: '15px' }}>Dashboard Avocat</Link>
+          <button onClick={handleLogout} style={{ marginLeft: '15px' }}>Logout</button>
+        </>
+      )}
+
+      {user && user.role === 'association' && (
+        <>
+          <Link to="/association/dashboard" style={{ marginLeft: '15px' }}>Dashboard Association</Link>
+          <button onClick={handleLogout} style={{ marginLeft: '15px' }}>Logout</button>
         </>
       )}
     </nav>
